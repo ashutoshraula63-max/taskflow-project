@@ -1,114 +1,164 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { apiRequest, clearAuthSession } from "../api";
 
-const initialProjects = [
-  {
-    id: 1,
-    name: "TaskFlow Core UI",
-    description: "Build frontend layout, dashboard and core screens.",
-    progress: "45%",
-  },
-  {
-    id: 2,
-    name: "Backend & API Setup",
-    description: "Create Express server and health endpoint.",
-    progress: "20%",
-  },
-  {
-    id: 3,
-    name: "Database Schema",
-    description: "Prepare Users, Projects and Tasks tables.",
-    progress: "10%",
-  },
-];
-
-export default function Projects({ onGoToTasks }) {
-  const [projects, setProjects] = useState(initialProjects);
-  const [search, setSearch] = useState("");
-  const [selectedProject, setSelectedProject] = useState(null);
+export default function Projects() {
+  const navigate = useNavigate();
+  const [projects, setProjects] = useState([]);
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState("");
-  const [editDesc, setEditDesc] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [selectedProject, setSelectedProject] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const filteredProjects = projects.filter(
-    (p) =>
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.description.toLowerCase().includes(search.toLowerCase())
-  );
-
-  function startEdit(project) {
-    setEditingId(project.id);
-    setEditName(project.name);
-    setEditDesc(project.description);
-  }
-
-  function saveEdit(id) {
-    const updated = projects.map((p) =>
-      p.id === id ? { ...p, name: editName || p.name, description: editDesc || p.description } : p
-    );
-    setProjects(updated);
-    if (selectedProject && selectedProject.id === id) {
-      setSelectedProject(updated.find((p) => p.id === id));
+  async function fetchProjects() {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await apiRequest("/projects");
+      setProjects(data.projects || []);
+    } catch (err) {
+      if (err.status === 401) {
+        clearAuthSession();
+        navigate("/login");
+      } else {
+        setError(err.message || "Failed to load projects");
+      }
+    } finally {
+      setLoading(false);
     }
-    setEditingId(null);
   }
+
+  useEffect(() => {
+    fetchProjects();
+  }, []);
+
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    setError("");
+    try {
+      await apiRequest("/projects", {
+        method: "POST",
+        body: JSON.stringify({ name, description }),
+      });
+      setName("");
+      setDescription("");
+      await fetchProjects();
+    } catch (err) {
+      setError(err.message || "Failed to create project");
+    }
+  };
+
+  const startEdit = (proj) => {
+    setEditingId(proj.project_id);
+    setEditName(proj.name);
+    setEditDescription(proj.description || "");
+  };
+
+  const handleUpdate = async (projectId) => {
+    setError("");
+    try {
+      await apiRequest(`/projects/${projectId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: editName, description: editDescription }),
+      });
+      setEditingId(null);
+      await fetchProjects();
+    } catch (err) {
+      setError(err.message || "Failed to update project");
+    }
+  };
+
+  const handleDelete = async (projectId) => {
+    setError("");
+    try {
+      await apiRequest(`/projects/${projectId}`, { method: "DELETE" });
+      if (selectedProject?.project_id === projectId) {
+        setSelectedProject(null);
+      }
+      await fetchProjects();
+    } catch (err) {
+      setError(err.message || "Failed to delete project");
+    }
+  };
+
+  const handleViewDetail = async (projectId) => {
+    setError("");
+    try {
+      const data = await apiRequest(`/projects/${projectId}`);
+      setSelectedProject(data.project);
+    } catch (err) {
+      setError(err.message || "Failed to load project details");
+    }
+  };
 
   return (
-    <div style={{ padding: "16px" }}>
-      <h2>Projects</h2>
+    <div style={{ maxWidth: "850px", margin: "40px auto", padding: "24px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <h2>Projects</h2>
+        <Link to="/dashboard">Back to Dashboard</Link>
+      </div>
 
-      <input
-        type="text"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="Search projects..."
-        style={{ padding: "6px", marginBottom: "14px", width: "240px" }}
-      />
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
 
-      {selectedProject ? (
-        <div style={{ border: "1px solid #ccc", padding: "14px", marginBottom: "16px" }}>
-          <button onClick={() => setSelectedProject(null)}>← Back to Project List</button>
-          <h3>{selectedProject.name}</h3>
-          <p>{selectedProject.description}</p>
-          <p><strong>Progress Summary:</strong> {selectedProject.progress} (Sample)</p>
-          <button onClick={onGoToTasks}>+ Add Task</button>
-          <h4>Project Tasks (Placeholder)</h4>
-          <ul>
-            <li>Sample Task 1 - Pending</li>
-            <li>Sample Task 2 - Completed</li>
-          </ul>
-        </div>
+      <form onSubmit={handleCreate} style={{ display: "flex", gap: "10px", margin: "20px 0", flexWrap: "wrap" }}>
+        <input
+          type="text"
+          placeholder="Project Name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+        />
+        <input
+          type="text"
+          placeholder="Description (optional)"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+        <button type="submit">Create Project</button>
+      </form>
+
+      {loading ? (
+        <p>Loading projects...</p>
+      ) : projects.length === 0 ? (
+        <p>No projects yet. Create your first project above.</p>
       ) : (
-        <div style={{ display: "grid", gap: "12px" }}>
-          {filteredProjects.map((project) => (
-            <div key={project.id} style={{ border: "1px solid #ccc", padding: "12px" }}>
-              {editingId === project.id ? (
-                <div>
-                  <input
-                    type="text"
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    style={{ marginBottom: "6px", display: "block" }}
-                  />
-                  <input
-                    type="text"
-                    value={editDesc}
-                    onChange={(e) => setEditDesc(e.target.value)}
-                    style={{ marginBottom: "8px", display: "block" }}
-                  />
-                  <button onClick={() => saveEdit(project.id)}>Save</button>{" "}
+        <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+          {projects.map((proj) => (
+            <div key={proj.project_id} style={{ padding: "14px", border: "1px solid #ddd", borderRadius: "8px" }}>
+              {editingId === proj.project_id ? (
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                  <input value={editName} onChange={(e) => setEditName(e.target.value)} />
+                  <input value={editDescription} onChange={(e) => setEditDescription(e.target.value)} />
+                  <button onClick={() => handleUpdate(proj.project_id)}>Save</button>
                   <button onClick={() => setEditingId(null)}>Cancel</button>
                 </div>
               ) : (
-                <div>
-                  <h3>{project.name}</h3>
-                  <p>{project.description}</p>
-                  <p><strong>Progress:</strong> {project.progress}</p>
-                  <button onClick={() => setSelectedProject(project)}>Open</button>{" "}
-                  <button onClick={() => startEdit(project)}>Edit</button>
-                </div>
+                <>
+                  <h4>{proj.name}</h4>
+                  <p>{proj.description || "No description"}</p>
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <button onClick={() => handleViewDetail(proj.project_id)}>View</button>
+                    <button onClick={() => startEdit(proj)}>Edit</button>
+                    <button onClick={() => handleDelete(proj.project_id)}>Delete</button>
+                  </div>
+                </>
               )}
             </div>
           ))}
+        </div>
+      )}
+
+      {selectedProject && (
+        <div style={{ marginTop: "24px", padding: "16px", border: "1px solid #888", borderRadius: "8px" }}>
+          <h3>Project Detail</h3>
+          <p><strong>ID:</strong> {selectedProject.project_id}</p>
+          <p><strong>Name:</strong> {selectedProject.name}</p>
+          <p><strong>Description:</strong> {selectedProject.description || "None"}</p>
+          <button onClick={() => setSelectedProject(null)}>Close Detail</button>
         </div>
       )}
     </div>

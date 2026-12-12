@@ -6,6 +6,7 @@ const db = mysql.createPool({
   password: process.env.DB_PASSWORD || "123456",
   database: "taskflow_db",
   waitForConnections: true,
+  allowPublicKeyRetrieval: true,
   connectionLimit: 10
 });
 
