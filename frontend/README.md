@@ -3,7 +3,7 @@
 ## Selected Database & Tech Stack
 - **Frontend:** React (Vite), React Router, HTML/CSS
 - **Backend:** Node.js, Express.js (`GET /api/health`)
-- **Database:** PostgreSQL (or MySQL)
+- **Database:** PostgreSQL 
 - **Schema:** Users, Projects, and Tasks (`Tasks.assigned_user_id` is optional / NULL)
 
 ## Folder Structure
